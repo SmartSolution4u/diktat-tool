@@ -14,8 +14,7 @@ public static class SecretStore
     // Zusaetzliche Entropie — koppelt die Verschluesselung an diese Anwendung.
     private static readonly byte[] Entropy = Encoding.UTF8.GetBytes("DiktatTool-secrets-v1");
 
-    private static string DirPath =>
-        System.IO.Path.GetDirectoryName(Config.FilePath) ?? AppContext.BaseDirectory;
+    private static string DirPath => Config.DirPath;
 
     private static string PathFor(string name) =>
         System.IO.Path.Combine(DirPath, $"secret_{name}.dat");

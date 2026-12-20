@@ -183,7 +183,27 @@ public class MainApp : ApplicationContext
         {
             try
             {
-                var text = await _groq.TranscribeAsync(path);
+                string text;
+                string via = "";
+                try
+                {
+                    text = await _groq.TranscribeAsync(path);
+                }
+                catch (Exception groqEx) when (_openRouter != null)
+                {
+                    // Groq lehnt ab (Tageslimit, Ausfall, Netz) -> gleiches Modell ueber OpenRouter
+                    _tray.Text = "Diktat-Tool — Groq nicht verfügbar, nutze OpenRouter...";
+                    try
+                    {
+                        text = await _openRouter.TranscribeAsync(path, _config.SttFallbackModel);
+                        via = " · über OpenRouter";
+                    }
+                    catch (Exception orEx)
+                    {
+                        // OpenRouter zuerst: die Sprechblase zeigt nur 100 Zeichen
+                        throw new Exception($"{orEx.Message} | {groqEx.Message}");
+                    }
+                }
                 if (string.IsNullOrWhiteSpace(text)) return;
 
                 // Reformulieren wenn Modus einen Prompt hat + OpenRouter verfügbar
@@ -202,7 +222,7 @@ public class MainApp : ApplicationContext
                 }
 
                 sw.Stop();
-                ShowBalloon($"Text eingefügt ({sw.Elapsed.TotalSeconds:F1}s)",
+                ShowBalloon($"Text eingefügt ({sw.Elapsed.TotalSeconds:F1}s{via})",
                     text[..Math.Min(80, text.Length)] + (text.Length > 80 ? "..." : ""), 2000);
                 Beep(1000, 80);
                 await Task.Delay(60);

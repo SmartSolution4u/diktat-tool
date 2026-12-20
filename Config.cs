@@ -17,8 +17,35 @@ public class DictationMode
 
 public class Config
 {
-    public static readonly string FilePath = System.IO.Path.Combine(
-        AppContext.BaseDirectory, "config.json");
+    // Einstellungen liegen im Benutzerprofil (%APPDATA%\Diktat-Tool), nicht neben
+    // der .exe: unter C:\Program Files darf ein normaler Benutzer nicht schreiben.
+    public static readonly string DirPath = System.IO.Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Diktat-Tool");
+
+    public static readonly string FilePath = System.IO.Path.Combine(DirPath, "config.json");
+
+    /// <summary>
+    /// Einmalig: config.json und secret_*.dat aus dem alten Ort neben der .exe
+    /// nach %APPDATA% kopieren, solange dort noch nichts liegt.
+    /// </summary>
+    private static void MigrateFromInstallDir()
+    {
+        try
+        {
+            System.IO.Directory.CreateDirectory(DirPath);
+            if (System.IO.File.Exists(FilePath)) return;
+            var oldDir = AppContext.BaseDirectory;
+            var oldCfg = System.IO.Path.Combine(oldDir, "config.json");
+            if (!System.IO.File.Exists(oldCfg)) return;
+            System.IO.File.Copy(oldCfg, FilePath);
+            foreach (var f in System.IO.Directory.GetFiles(oldDir, "secret_*.dat"))
+            {
+                var target = System.IO.Path.Combine(DirPath, System.IO.Path.GetFileName(f));
+                if (!System.IO.File.Exists(target)) System.IO.File.Copy(f, target);
+            }
+        }
+        catch { }
+    }
 
     // Keys werden NICHT in die config.json geschrieben, sondern sicher im
     // Windows Credential Manager gespeichert (siehe SecretStore + Load/Save).
@@ -33,6 +60,10 @@ public class Config
 
     [JsonPropertyName("STT_MODEL")]
     public string SttModel { get; set; } = "whisper-large-v3-turbo";
+
+    // Fallback, wenn Groq ablehnt (z. B. Tageslimit): dasselbe Whisper-Modell ueber OpenRouter
+    [JsonPropertyName("STT_FALLBACK_MODEL")]
+    public string SttFallbackModel { get; set; } = "openai/whisper-large-v3-turbo";
 
     [JsonPropertyName("HOTKEY")]
     public string Hotkey { get; set; } = "F9";
@@ -61,6 +92,8 @@ public class Config
 
     public static Config Load()
     {
+        MigrateFromInstallDir();
+
         Config cfg;
         string? rawJson = null;
         try
@@ -137,6 +170,7 @@ public class Config
         if (!string.IsNullOrEmpty(GroqApiKey))    SecretStore.Set("GROQ_API_KEY", GroqApiKey);
         if (!string.IsNullOrEmpty(OpenRouterKey)) SecretStore.Set("OPENROUTER_KEY", OpenRouterKey);
 
+        System.IO.Directory.CreateDirectory(DirPath);
         System.IO.File.WriteAllText(FilePath,
             JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
     }

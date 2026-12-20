@@ -31,7 +31,9 @@ public class GroqClient
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _apiKey);
 
         var resp = await _http.SendAsync(req);
-        resp.EnsureSuccessStatusCode();
+        if (!resp.IsSuccessStatusCode)
+            throw new HttpRequestException(
+                $"Groq {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
 
         using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync());
         return doc.RootElement.GetProperty("text").GetString()?.Trim() ?? "";
